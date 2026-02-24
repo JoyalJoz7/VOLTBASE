@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VoltBase — Battery Model Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Barlow:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c0f;
+    --bg2: #0f1318;
+    --bg3: #151b22;
+    --bg4: #1c2430;
+    --amber: #f5a623;
+    --amber2: #ffcc5c;
+    --amber-dim: rgba(245,166,35,0.12);
+    --green: #39d353;
+    --red: #ff5252;
+    --blue: #4db8ff;
+    --border: rgba(245,166,35,0.2);
+    --border2: rgba(255,255,255,0.06);
+    --text: #e8edf2;
+    --text2: #8899aa;
+    --text3: #556677;
+    --font-head: 'Rajdhani', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+    --font-body: 'Barlow', sans-serif;
+    --radius: 4px;
+    --shadow: 0 8px 32px rgba(0,0,0,0.6);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* BG pattern */
+  body::before {
+    content:'';
+    position:fixed;
+    inset:0;
+    background-image:
+      linear-gradient(rgba(245,166,35,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(245,166,35,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events:none;
+    z-index:0;
+  }
+
+  /* ─── NAV ─── */
+  nav {
+    position:sticky; top:0; z-index:100;
+    background: rgba(10,12,15,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 60px;
+  }
+
+  .logo {
+    display:flex; align-items:center; gap:10px;
+    font-family: var(--font-head);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: var(--amber);
+    text-decoration:none;
+  }
+
+  .logo-icon {
+    width:28px; height:28px;
+    background: var(--amber);
+    clip-path: polygon(20% 0%,80% 0%,100% 20%,100% 80%,80% 100%,20% 100%,0% 80%,0% 20%);
+    display:flex; align-items:center; justify-content:center;
+    flex-shrink:0;
+  }
+
+  .logo-icon::after {
+    content:'⚡';
+    font-size:14px;
+    color: var(--bg);
+  }
+
+  .nav-tabs {
+    display:flex; gap:4px;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    padding: 4px;
+  }
+
+  .nav-tab {
+    padding: 6px 18px;
+    border-radius: 4px;
+    border: none;
+    background: transparent;
+    color: var(--text2);
+    font-family: var(--font-head);
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .nav-tab.active {
+    background: var(--amber);
+    color: var(--bg);
+  }
+
+  .nav-tab:hover:not(.active) {
+    color: var(--text);
+    background: var(--bg4);
+  }
+
+  .admin-badge {
+    display:flex; align-items:center; gap:6px;
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--amber);
+    background: var(--amber-dim);
+    cursor:pointer;
+    transition: all 0.2s;
+  }
+
+  .admin-badge:hover { background: rgba(245,166,35,0.2); }
+
+  /* ─── PAGES ─── */
+  .page { display:none; position:relative; z-index:1; }
+  .page.active { display:block; }
+
+  /* ─── HERO / SEARCH ─── */
+  .hero {
+    padding: 80px 2rem 60px;
+    text-align: center;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+
+  .hero-tag {
+    display:inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 3px;
+    color: var(--amber);
+    border: 1px solid var(--border);
+    padding: 4px 12px;
+    border-radius: 2px;
+    margin-bottom: 24px;
+    background: var(--amber-dim);
+  }
+
+  .hero h1 {
+    font-family: var(--font-head);
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 2px;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+
+  .hero h1 span { color: var(--amber); }
+
+  .hero p {
+    color: var(--text2);
+    font-size: 1rem;
+    margin-bottom: 40px;
+    font-weight: 300;
+    letter-spacing: 0.5px;
+  }
+
+  /* ─── SEARCH BAR ─── */
+  .search-wrap {
+    position: relative;
+    max-width: 600px;
+    margin: 0 auto 16px;
+  }
+
+  .search-input {
+    width:100%;
+    padding: 16px 56px 16px 20px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--font-head);
+    font-size: 1.05rem;
+    letter-spacing: 1px;
+    outline:none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .search-input::placeholder { color: var(--text3); }
+
+  .search-input:focus {
+    border-color: var(--amber);
+    box-shadow: 0 0 0 3px var(--amber-dim), 0 0 20px rgba(245,166,35,0.1);
+  }
+
+  .search-icon {
+    position:absolute; right:18px; top:50%;
+    transform: translateY(-50%);
+    color: var(--amber);
+    font-size:1.1rem;
+    pointer-events:none;
+  }
+
+  /* autocomplete */
+  .autocomplete-list {
+    position:absolute; top:calc(100% + 4px); left:0; right:0;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow:hidden;
+    z-index:50;
+    display:none;
+  }
+
+  .autocomplete-list.show { display:block; }
+
+  .autocomplete-item {
+    padding: 10px 20px;
+    cursor:pointer;
+    font-family: var(--font-head);
+    font-size:0.95rem;
+    letter-spacing:1px;
+    border-bottom: 1px solid var(--border2);
+    transition: background 0.15s;
+    display:flex; align-items:center; gap:10px;
+  }
+
+  .autocomplete-item:last-child { border-bottom:none; }
+  .autocomplete-item:hover { background: var(--bg4); }
+  .autocomplete-item span { color: var(--amber); }
+
+  /* filter row */
+  .filter-row {
+    display:flex; gap:12px; justify-content:center; flex-wrap:wrap;
+    margin-bottom: 40px;
+  }
+
+  .filter-select {
+    padding: 8px 14px;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    color: var(--text2);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    outline:none;
+    cursor:pointer;
+    transition: border-color 0.2s;
+  }
+
+  .filter-select:focus { border-color: var(--amber); color: var(--text); }
+
+  /* ─── RESULTS AREA ─── */
+  .results-area {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 2rem 80px;
+  }
+
+  .results-header {
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border2);
+  }
+
+  .results-count {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text3);
+    letter-spacing: 1px;
+  }
+
+  .results-count span { color: var(--amber); }
+
+  .sort-btn {
+    padding: 6px 14px;
+    background: transparent;
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    color: var(--text2);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    cursor:pointer;
+    transition: all 0.2s;
+    letter-spacing: 1px;
+  }
+  .sort-btn.active, .sort-btn:hover { border-color: var(--amber); color: var(--amber); }
+
+  .results-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 16px;
+  }
+
+  /* Battery Card */
+  .battery-card {
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 24px;
+    position:relative;
+    overflow:hidden;
+    transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+    animation: fadeSlide 0.3s ease forwards;
+  }
+
+  @keyframes fadeSlide {
+    from { opacity:0; transform: translateY(12px); }
+    to { opacity:1; transform: translateY(0); }
+  }
+
+  .battery-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--border);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.4), 0 0 0 1px rgba(245,166,35,0.08);
+  }
+
+  .battery-card::before {
+    content:'';
+    position:absolute; top:0; left:0; right:0; height:2px;
+    background: linear-gradient(90deg, var(--amber), transparent);
+  }
+
+  .card-model {
+    font-family: var(--font-head);
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+
+  .card-badge {
+    display:inline-flex; align-items:center; gap:5px;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 1px;
+    color: var(--green);
+    background: rgba(57,211,83,0.1);
+    border: 1px solid rgba(57,211,83,0.2);
+    padding: 2px 8px;
+    border-radius: 2px;
+    margin-bottom: 20px;
+  }
+
+  .card-badge::before { content:'●'; font-size:0.5rem; }
+
+  .card-grid {
+    display:grid; grid-template-columns:1fr 1fr 1fr;
+    gap:12px;
+  }
+
+  .card-stat label {
+    display:block;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 2px;
+    color: var(--text3);
+    margin-bottom: 4px;
+    text-transform:uppercase;
+  }
+
+  .card-stat .val {
+    font-family: var(--font-head);
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .card-stat .val.price { color: var(--amber); }
+  .card-stat .val.warranty { color: var(--blue); }
+
+  /* Not found */
+  .not-found {
+    text-align:center;
+    padding: 80px 20px;
+    grid-column: 1/-1;
+  }
+
+  .not-found-icon {
+    font-size: 3rem;
+    margin-bottom: 16px;
+    opacity: 0.3;
+  }
+
+  .not-found h3 {
+    font-family: var(--font-head);
+    font-size: 1.5rem;
+    letter-spacing: 2px;
+    color: var(--text2);
+    margin-bottom: 8px;
+  }
+
+  .not-found p {
+    color: var(--text3);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+
+  /* ─── ADMIN ─── */
+  .admin-layout {
+    display:grid; grid-template-columns: 260px 1fr;
+    min-height: calc(100vh - 60px);
+  }
+
+  .admin-sidebar {
+    background: var(--bg2);
+    border-right: 1px solid var(--border2);
+    padding: 32px 0;
+    position:sticky; top:60px; height:calc(100vh - 60px);
+    overflow-y:auto;
+  }
+
+  .sidebar-section {
+    padding: 0 16px;
+    margin-bottom: 32px;
+  }
+
+  .sidebar-label {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 3px;
+    color: var(--text3);
+    text-transform: uppercase;
+    padding: 0 8px;
+    margin-bottom: 8px;
+  }
+
+  .sidebar-btn {
+    display:flex; align-items:center; gap:10px;
+    width:100%;
+    padding: 10px 12px;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: var(--text2);
+    font-family: var(--font-head);
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 1px;
+    cursor:pointer;
+    text-align:left;
+    transition: all 0.15s;
+  }
+
+  .sidebar-btn:hover, .sidebar-btn.active {
+    background: var(--amber-dim);
+    color: var(--amber);
+  }
+
+  .sidebar-btn .icon { font-size:1rem; width:20px; text-align:center; }
+
+  .sidebar-stats {
+    padding: 16px;
+    margin: 0 16px;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+  }
+
+  .sidebar-stat-item {
+    display:flex; justify-content:space-between; align-items:center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border2);
+  }
+  .sidebar-stat-item:last-child { border-bottom:none; }
+
+  .sidebar-stat-item label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--text3);
+    letter-spacing: 1px;
+  }
+
+  .sidebar-stat-item .val {
+    font-family: var(--font-head);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--amber);
+  }
+
+  .admin-main {
+    padding: 40px;
+    overflow-y: auto;
+  }
+
+  .admin-section { display:none; }
+  .admin-section.active { display:block; }
+
+  .admin-section-title {
+    font-family: var(--font-head);
+    font-size: 1.8rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: var(--text);
+    margin-bottom: 8px;
+    display:flex; align-items:center; gap:12px;
+  }
+
+  .admin-section-title::after {
+    content:'';
+    flex:1; height:1px;
+    background: linear-gradient(90deg, var(--border), transparent);
+  }
+
+  .section-sub {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--text3);
+    letter-spacing: 2px;
+    margin-bottom: 32px;
+  }
+
+  /* ─── FORM ─── */
+  .form-card {
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 32px;
+    max-width: 640px;
+  }
+
+  .form-grid {
+    display:grid; grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  .form-group {
+    display:flex; flex-direction:column; gap:6px;
+  }
+
+  .form-group.full { grid-column: 1/-1; }
+
+  .form-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 2px;
+    color: var(--text3);
+    text-transform: uppercase;
+  }
+
+  .form-input {
+    padding: 12px 14px;
+    background: var(--bg4);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: var(--font-head);
+    font-size: 1rem;
+    letter-spacing: 0.5px;
+    outline:none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .form-input:focus {
+    border-color: var(--amber);
+    box-shadow: 0 0 0 2px var(--amber-dim);
+  }
+
+  .form-input::placeholder { color: var(--text3); font-family: var(--font-body); font-size:0.85rem; }
+
+  .btn {
+    padding: 12px 28px;
+    border-radius: 4px;
+    border: none;
+    font-family: var(--font-head);
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    cursor:pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-primary {
+    background: var(--amber);
+    color: var(--bg);
+  }
+
+  .btn-primary:hover {
+    background: var(--amber2);
+    box-shadow: 0 4px 20px rgba(245,166,35,0.3);
+    transform: translateY(-1px);
+  }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--text2);
+    border: 1px solid var(--border2);
+  }
+
+  .btn-secondary:hover {
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+
+  .btn-danger {
+    background: transparent;
+    color: var(--red);
+    border: 1px solid rgba(255,82,82,0.3);
+    padding: 8px 16px;
+    font-size: 0.8rem;
+  }
+
+  .btn-danger:hover {
+    background: rgba(255,82,82,0.1);
+    border-color: var(--red);
+  }
+
+  .btn-sm {
+    padding: 7px 14px;
+    font-size: 0.8rem;
+    letter-spacing: 1px;
+  }
+
+  .form-actions {
+    display:flex; gap:12px; margin-top:28px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border2);
+  }
+
+  /* ─── ADMIN TABLE ─── */
+  .table-toolbar {
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom: 16px;
+    gap: 16px;
+    flex-wrap:wrap;
+  }
+
+  .table-search {
+    flex:1; max-width:300px;
+    padding: 9px 14px;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    outline:none;
+    transition: border-color 0.2s;
+  }
+
+  .table-search:focus { border-color: var(--amber); }
+
+  .export-btn {
+    display:flex; align-items:center; gap:6px;
+    padding: 9px 16px;
+    background: transparent;
+    border: 1px solid rgba(57,211,83,0.3);
+    border-radius: 4px;
+    color: var(--green);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 1px;
+    cursor:pointer;
+    transition: all 0.2s;
+  }
+
+  .export-btn:hover {
+    background: rgba(57,211,83,0.1);
+    border-color: var(--green);
+  }
+
+  .data-table {
+    width:100%;
+    border-collapse:collapse;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    overflow:hidden;
+  }
+
+  .data-table thead {
+    background: var(--bg4);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .data-table th {
+    padding: 14px 20px;
+    text-align:left;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 2px;
+    color: var(--text3);
+    text-transform: uppercase;
+  }
+
+  .data-table td {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border2);
+    font-family: var(--font-head);
+    font-size: 0.95rem;
+    letter-spacing: 0.5px;
+  }
+
+  .data-table tr:last-child td { border-bottom:none; }
+
+  .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .td-model { color: var(--text); font-weight: 600; }
+  .td-price { color: var(--amber); }
+  .td-warranty { color: var(--blue); }
+
+  .td-actions { display:flex; gap:8px; }
+
+  /* ─── TOAST ─── */
+  .toast-container {
+    position:fixed; bottom:24px; right:24px;
+    z-index: 999;
+    display:flex; flex-direction:column; gap:8px;
+  }
+
+  .toast {
+    padding: 14px 20px;
+    background: var(--bg3);
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 1px;
+    display:flex; align-items:center; gap:10px;
+    box-shadow: var(--shadow);
+    animation: toastIn 0.3s ease;
+    border-left: 3px solid var(--green);
+  }
+
+  .toast.error { border-left-color: var(--red); }
+
+  @keyframes toastIn {
+    from { opacity:0; transform: translateX(20px); }
+    to { opacity:1; transform: translateX(0); }
+  }
+
+  /* ─── MODAL ─── */
+  .modal-overlay {
+    position:fixed; inset:0;
+    background: rgba(0,0,0,0.8);
+    backdrop-filter:blur(4px);
+    z-index:200;
+    display:none; align-items:center; justify-content:center;
+  }
+
+  .modal-overlay.open { display:flex; }
+
+  .modal {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 36px;
+    width: 90%; max-width: 540px;
+    animation: modalIn 0.25s ease;
+  }
+
+  @keyframes modalIn {
+    from { opacity:0; transform: scale(0.95); }
+    to { opacity:1; transform: scale(1); }
+  }
+
+  .modal-title {
+    font-family: var(--font-head);
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--text);
+    margin-bottom: 24px;
+    display:flex; align-items:center; gap:10px;
+  }
+
+  .modal-title::before {
+    content:'';
+    width:3px; height:1.4rem;
+    background: var(--amber);
+    border-radius:2px;
+  }
+
+  /* ─── LOGIN ─── */
+  .login-overlay {
+    position:fixed; inset:0;
+    background: var(--bg);
+    z-index:300;
+    display:none; align-items:center; justify-content:center;
+    flex-direction:column;
+  }
+
+  .login-overlay.open { display:flex; }
+
+  .login-card {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 48px 40px;
+    width: 90%; max-width:400px;
+    position:relative;
+    overflow:hidden;
+  }
+
+  .login-card::before {
+    content:'';
+    position:absolute; top:0; left:0; right:0; height:3px;
+    background: linear-gradient(90deg, var(--amber), transparent);
+  }
+
+  .login-logo {
+    font-family: var(--font-head);
+    font-size: 1.8rem;
+    font-weight: 700;
+    letter-spacing:3px;
+    color: var(--amber);
+    margin-bottom: 6px;
+  }
+
+  .login-sub {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--text3);
+    letter-spacing: 2px;
+    margin-bottom: 36px;
+  }
+
+  /* ─── STATS CARDS ─── */
+  .stats-row {
+    display:grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 36px;
+  }
+
+  .stat-card {
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 20px 24px;
+    position:relative;
+    overflow:hidden;
+  }
+
+  .stat-card::after {
+    content:'';
+    position:absolute; bottom:0; left:0; right:0; height:2px;
+    background: linear-gradient(90deg, var(--amber), transparent);
+    opacity:0.5;
+  }
+
+  .stat-val {
+    font-family: var(--font-head);
+    font-size: 2.2rem;
+    font-weight: 700;
+    color: var(--amber);
+    line-height:1;
+    margin-bottom: 4px;
+  }
+
+  .stat-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--text3);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* ─── RESPONSIVE ─── */
+  @media (max-width: 768px) {
+    .admin-layout { grid-template-columns: 1fr; }
+
+    .admin-sidebar {
+      position:static; height:auto;
+      border-right:none;
+      border-bottom: 1px solid var(--border2);
+      padding: 16px 0;
+    }
+
+    .sidebar-section { display:flex; flex-wrap:wrap; gap:8px; }
+    .sidebar-label { display:none; }
+    .sidebar-stats { display:none; }
+
+    .form-grid { grid-template-columns: 1fr; }
+    .form-group.full { grid-column:auto; }
+
+    .admin-main { padding: 24px 16px; }
+    .hero { padding: 60px 1.5rem 40px; }
+    nav { padding: 0 1rem; }
+    .logo span { display:none; }
+
+    .data-table thead { display:none; }
+    .data-table tr { display:block; padding: 12px 16px; border-bottom: 1px solid var(--border2); }
+    .data-table td { display:flex; justify-content:space-between; padding: 4px 0; border:none; font-size:0.85rem; }
+    .data-table td::before {
+      content: attr(data-label);
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 1px;
+      color: var(--text3);
+      text-transform: uppercase;
+      align-self: center;
+    }
+    .td-actions { justify-content:flex-end; }
+  }
+
+  .empty-table {
+    padding: 60px 20px;
+    text-align:center;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text3);
+    letter-spacing: 1px;
+  }
+
+  /* highlight search match */
+  .highlight { color: var(--amber); }
+</style>
+</head>
+<body>
+
+<!-- ─── LOGIN ─── -->
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-card">
+    <div class="login-logo">⚡ VOLTBASE</div>
+    <div class="login-sub">ADMIN ACCESS REQUIRED</div>
+    <div class="form-group" style="margin-bottom:16px">
+      <label class="form-label">Username</label>
+      <input class="form-input" type="text" id="loginUser" placeholder="admin">
+    </div>
+    <div class="form-group" style="margin-bottom:24px">
+      <label class="form-label">Password</label>
+      <input class="form-input" type="password" id="loginPass" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+    <button class="btn btn-primary" style="width:100%" onclick="doLogin()">ACCESS PANEL</button>
+    <p style="margin-top:16px; font-family:var(--font-mono); font-size:0.65rem; color:var(--text3); text-align:center; letter-spacing:1px">
+      Default: admin / voltbase123
+    </p>
+  </div>
+</div>
+
+<!-- ─── NAV ─── -->
+<nav>
+  <a href="#" class="logo" onclick="switchPage('user');return false">
+    <div class="logo-icon"></div>
+    <span>VOLTBASE</span>
+  </a>
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="switchPage('user')" id="tab-user">USER</button>
+    <button class="nav-tab" onclick="switchPage('admin')" id="tab-admin">ADMIN</button>
+  </div>
+  <div class="admin-badge" id="adminStatus" onclick="logout()" style="display:none">
+    ⚡ ADMIN &nbsp; [LOGOUT]
+  </div>
+  <div class="admin-badge" id="loginBtn" onclick="openLogin()">
+    🔒 ADMIN LOGIN
+  </div>
+</nav>
+
+<!-- ─── USER PAGE ─── -->
+<div class="page active" id="page-user">
+  <div class="hero">
+    
+    <h1>Find Your <span>Battery</span><br></h1>
+    <p>Search our comprehensive battery inventory for pricing & warranty information</p>
+    <div class="search-wrap">
+      <input class="search-input" type="text" id="searchInput" placeholder="Search by model name..." oninput="handleSearch()" onkeydown="handleSearchKey(event)">
+      <span class="search-icon">⚡</span>
+      <div class="autocomplete-list" id="autocompleteList"></div>
+    </div>
+    <div class="filter-row">
+      <select class="filter-select" id="warrantyFilter" onchange="handleSearch()">
+        <option value="">ALL WARRANTY</option>
+        <option value="12">12+ months</option>
+        <option value="24">24+ months</option>
+        <option value="36">36+ months</option>
+        <option value="48">48+ months</option>
+      </select>
+      <select class="filter-select" id="sortFilter" onchange="handleSearch()">
+        <option value="">SORT BY DEFAULT</option>
+        <option value="name">SORT BY NAME</option>
+        <option value="customer_asc">PRICE LOW → HIGH</option>
+        <option value="customer_desc">PRICE HIGH → LOW</option>
+        <option value="warranty">WARRANTY</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="results-area">
+    <div class="results-header" id="resultsHeader" style="display:none">
+      <div class="results-count" id="resultsCount"></div>
+      <div style="display:flex;gap:8px">
+        <button class="sort-btn" onclick="toggleView('grid')" id="viewGrid">⊞ GRID</button>
+        <button class="sort-btn" onclick="toggleView('list')" id="viewList">☰ LIST</button>
+      </div>
+    </div>
+    <div class="results-grid" id="resultsGrid"></div>
+  </div>
+</div>
+
+<!-- ─── ADMIN PAGE ─── -->
+<div class="page" id="page-admin">
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Navigation</div>
+        <button class="sidebar-btn active" onclick="switchAdmin('dashboard')" id="sb-dashboard">
+          <span class="icon">📊</span> Dashboard
+        </button>
+        <button class="sidebar-btn" onclick="switchAdmin('add')" id="sb-add">
+          <span class="icon">➕</span> Add Model
+        </button>
+        <button class="sidebar-btn" onclick="switchAdmin('manage')" id="sb-manage">
+          <span class="icon">⚙️</span> Manage Models
+        </button>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Stats</div>
+        <div class="sidebar-stats">
+          <div class="sidebar-stat-item">
+            <label>TOTAL MODELS</label>
+            <span class="val" id="statTotal">0</span>
+          </div>
+          <div class="sidebar-stat-item">
+            <label>AVG WARRANTY</label>
+            <span class="val" id="statAvgWarranty">0m</span>
+          </div>
+          <div class="sidebar-stat-item">
+            <label>AVG CUST PRICE</label>
+            <span class="val" id="statAvgPrice">₹0</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <!-- Dashboard -->
+      <div class="admin-section active" id="admin-dashboard">
+        <div class="admin-section-title">Dashboard</div>
+        <div class="section-sub">OVERVIEW / BATTERY INVENTORY</div>
+        <div class="stats-row">
+          <div class="stat-card">
+            <div class="stat-val" id="dashTotal">0</div>
+            <div class="stat-label">Battery Models</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val" id="dashAvgWarranty">0<span style="font-size:1rem">m</span></div>
+            <div class="stat-label">Avg Warranty</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val" id="dashAvgDealer">₹0</div>
+            <div class="stat-label">Avg Dealer Price</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val" id="dashAvgCustomer">₹0</div>
+            <div class="stat-label">Avg Customer Price</div>
+          </div>
+        </div>
+        <div class="admin-section-title" style="font-size:1.1rem;margin-bottom:16px">Recent Models</div>
+        <div id="dashRecent"></div>
+      </div>
+
+      <!-- Add -->
+      <div class="admin-section" id="admin-add">
+        <div class="admin-section-title">Add Battery Model</div>
+        <div class="section-sub">NEW ENTRY / BATTERY DATABASE</div>
+        <div class="form-card">
+          <div class="form-grid">
+            <div class="form-group full">
+              <label class="form-label">Battery Model Name *</label>
+              <input class="form-input" type="text" id="fName" placeholder="e.g. PowerMax 100Ah AGM">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Warranty (Months) *</label>
+              <input class="form-input" type="number" id="fWarranty" placeholder="24" min="1">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Dealer Price (₹) *</label>
+              <input class="form-input" type="number" id="fDealer" placeholder="5000" min="0">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Customer Price (₹) *</label>
+              <input class="form-input" type="number" id="fCustomer" placeholder="6500" min="0">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" onclick="addModel()">⚡ ADD MODEL</button>
+            <button class="btn btn-secondary" onclick="clearForm()">CLEAR</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Manage -->
+      <div class="admin-section" id="admin-manage">
+        <div class="admin-section-title">Manage Models</div>
+        <div class="section-sub">EDIT / DELETE / EXPORT</div>
+        <div class="table-toolbar">
+          <input class="table-search" type="text" placeholder="Filter models..." oninput="renderTable(this.value)" id="tableSearch">
+          <button class="export-btn" onclick="exportCSV()">⬇ EXPORT CSV</button>
+        </div>
+        <input type="file" id="excelFile" accept=".xlsx, .xls" />
+        <button onclick="importExcel()">Import Excel</button>
+        <div style="overflow-x:auto">
+          <table class="data-table" id="dataTable">
+            <thead>
+              <tr>
+                <th>Model Name</th>
+                <th>Warranty</th>
+                <th>Dealer Price</th>
+                <th>Customer Price</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ─── EDIT MODAL ─── -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-title">Edit Battery Model</div>
+    <input type="hidden" id="editId">
+    <div class="form-grid">
+      <div class="form-group full">
+        <label class="form-label">Model Name *</label>
+        <input class="form-input" type="text" id="editName">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Warranty (Months) *</label>
+        <input class="form-input" type="number" id="editWarranty" min="1">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Dealer Price (₹) *</label>
+        <input class="form-input" type="number" id="editDealer" min="0">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Customer Price (₹) *</label>
+        <input class="form-input" type="number" id="editCustomer" min="0">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" onclick="saveEdit()">SAVE CHANGES</button>
+      <button class="btn btn-secondary" onclick="closeModal()">CANCEL</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── TOAST ─── -->
+<div class="toast-container" id="toastContainer"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<script>
+// ─── STATE ───────────────────────────────────────────
+const ADMIN_USER = 'admin';
+const ADMIN_PASS = '0000';
+
+let isAdmin = false;
+let currentView = 'grid';
+
+// Load data from localStorage
+function getData() {
+  return JSON.parse(localStorage.getItem('voltbase_batteries') || '[]');
+}
+
+function saveData(data) {
+  localStorage.setItem('voltbase_batteries', JSON.stringify(data));
+}
+// Seed sample data if empty
+function seedData() {
+  if (getData().length === 0) {
+    const samples = [
+      { id: uid(), name: 'PowerMax 100Ah AGM', warranty: 36, dealer: 8200, customer: 9500 },
+      { id: uid(), name: 'VoltKing 150Ah Gel', warranty: 48, dealer: 12500, customer: 15000 },
+      { id: uid(), name: 'SunPower 200Ah Li', warranty: 60, dealer: 24000, customer: 28500 },
+      { id: uid(), name: 'DeepCycle 120Ah Flooded', warranty: 18, dealer: 7500, customer: 8800 },
+    ];
+    saveData(samples);
+  }
+}
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+// new chnages
+function importExcel() {
+  const fileInput = document.getElementById('excelFile');
+  const file = fileInput.files[0];
+
+  if (!file) {
+    alert("Please select an Excel file.");
+    return;
+  }
+
+  const reader = new FileReader();
+
+  reader.onload = function (e) {
+    const data = new Uint8Array(e.target.result);
+    const workbook = XLSX.read(data, { type: 'array' });
+
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+
+    const excelData = XLSX.utils.sheet_to_json(sheet);
+
+    const formattedData = excelData.map(item => ({
+      id: uid(),
+      name: item.model,
+      warranty: Number(item.warranty),
+      dealer: Number(item.dealer),
+      customer: Number(item.customer)
+    }));
+
+    saveData(formattedData);
+
+    alert("Excel imported successfully!");
+    console.log(formattedData);
+  };
+
+  reader.readAsArrayBuffer(file);
+}
+
+
+// end
+// ─── AUTH ───────────────────────────────────────────
+function openLogin() {
+  document.getElementById('loginOverlay').classList.add('open');
+}
+
+function doLogin() {
+  const u = document.getElementById('loginUser').value.trim();
+  const p = document.getElementById('loginPass').value;
+  if (u === ADMIN_USER && p === ADMIN_PASS) {
+    isAdmin = true;
+    document.getElementById('loginOverlay').classList.remove('open');
+    document.getElementById('adminStatus').style.display = 'flex';
+    document.getElementById('loginBtn').style.display = 'none';
+    toast('✅ Admin access granted');
+    switchPage('admin');
+    refreshStats();
+  } else {
+    toast('❌ Invalid credentials', true);
+  }
+}
+
+function logout() {
+  if (!confirm('Log out of admin?')) return;
+  isAdmin = false;
+  document.getElementById('adminStatus').style.display = 'none';
+  document.getElementById('loginBtn').style.display = 'flex';
+  switchPage('user');
+  toast('Logged out');
+}
+
+// ─── NAVIGATION ───────────────────────────────────────────
+function switchPage(page) {
+  if (page === 'admin' && !isAdmin) { openLogin(); return; }
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  document.getElementById('tab-user').classList.toggle('active', page === 'user');
+  document.getElementById('tab-admin').classList.toggle('active', page === 'admin');
+  if (page === 'admin') { refreshStats(); switchAdmin('dashboard'); }
+}
+
+function switchAdmin(section) {
+  document.querySelectorAll('.admin-section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.sidebar-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('admin-' + section).classList.add('active');
+  document.getElementById('sb-' + section).classList.add('active');
+  if (section === 'manage') renderTable();
+  if (section === 'dashboard') renderDashboard();
+}
+
+// ─── SEARCH ───────────────────────────────────────────
+let searchDebounce;
+function handleSearch() {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => {
+    const q = document.getElementById('searchInput').value.trim();
+    updateAutocomplete(q);
+    renderResults(q);
+  }, 120);
+}
+
+function handleSearchKey(e) {
+  if (e.key === 'Escape') {
+    closeAutocomplete();
+  }
+}
+
+function updateAutocomplete(q) {
+  const list = document.getElementById('autocompleteList');
+  if (!q || q.length < 1) { list.classList.remove('show'); return; }
+  const data = getData();
+  const matches = data.filter(b => b.name.toLowerCase().includes(q.toLowerCase())).slice(0, 6);
+  if (!matches.length) { list.classList.remove('show'); return; }
+  list.innerHTML = matches.map(b => `
+    <div class="autocomplete-item" onclick="selectAutocomplete('${b.name.replace(/'/g,"\\'")}')">
+      <span>⚡</span> ${highlightText(b.name, q)}
+    </div>
+  `).join('');
+  list.classList.add('show');
+}
+
+function highlightText(text, q) {
+  if (!q) return text;
+  const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`, 'gi');
+  return text.replace(re, '<span class="highlight">$1</span>');
+}
+
+function selectAutocomplete(name) {
+  document.getElementById('searchInput').value = name;
+  closeAutocomplete();
+  renderResults(name);
+}
+
+function closeAutocomplete() {
+  document.getElementById('autocompleteList').classList.remove('show');
+}
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-wrap')) closeAutocomplete();
+});
+
+function renderResults(q) {
+  let data = getData();
+  const header = document.getElementById('resultsHeader');
+  const grid = document.getElementById('resultsGrid');
+  const countEl = document.getElementById('resultsCount');
+  const warrantyMin = parseInt(document.getElementById('warrantyFilter').value) || 0;
+  const sortBy = document.getElementById('sortFilter').value;
+
+  // filter by search
+  if (q) data = data.filter(b => b.name.toLowerCase().includes(q.toLowerCase()));
+  // filter by warranty
+  if (warrantyMin) data = data.filter(b => b.warranty >= warrantyMin);
+  // sort
+  if (sortBy === 'name') data.sort((a,b) => a.name.localeCompare(b.name));
+  else if (sortBy === 'customer_asc') data.sort((a,b) => a.customer - b.customer);
+  else if (sortBy === 'customer_desc') data.sort((a,b) => b.customer - a.customer);
+  else if (sortBy === 'warranty') data.sort((a,b) => b.warranty - a.warranty);
+
+  if (!q && !warrantyMin && !sortBy) { header.style.display = 'none'; grid.innerHTML = ''; return; }
+
+  header.style.display = 'flex';
+  countEl.innerHTML = `<span>${data.length}</span> MODEL${data.length !== 1 ? 'S' : ''} FOUND${q ? ` FOR "${q.toUpperCase()}"` : ''}`;
+
+  if (!data.length) {
+    grid.innerHTML = `
+      <div class="not-found">
+        <div class="not-found-icon">🔋</div>
+        <h3>MODEL NOT AVAILABLE</h3>
+        <p>No battery matching "${q}" found in database</p>
+      </div>`;
+    return;
+  }
+
+  if (currentView === 'grid') {
+    grid.style.gridTemplateColumns = 'repeat(auto-fill,minmax(300px,1fr))';
+    grid.innerHTML = data.map((b, i) => `
+      <div class="battery-card" style="animation-delay:${i*0.05}s">
+        <div class="card-model">${highlightText(b.name, q)}</div>
+        <div class="card-badge">IN STOCK</div>
+        <div class="card-grid">
+          <div class="card-stat">
+            <label>WARRANTY</label>
+            <div class="val warranty">${b.warranty}<span style="font-size:0.75rem">mo</span></div>
+          </div>
+          <div class="card-stat">
+            <label>DEALER</label>
+            <div class="val price">₹${b.dealer.toLocaleString()}</div>
+          </div>
+          <div class="card-stat">
+            <label>CUSTOMER</label>
+            <div class="val price">₹${b.customer.toLocaleString()}</div>
+          </div>
+        </div>
+      </div>`).join('');
+  } else {
+    grid.style.gridTemplateColumns = '1fr';
+    grid.innerHTML = `
+      <table class="data-table">
+        <thead><tr><th>Model</th><th>Warranty</th><th>Dealer Price</th><th>Customer Price</th></tr></thead>
+        <tbody>${data.map(b => `
+          <tr>
+            <td class="td-model">${highlightText(b.name, q)}</td>
+            <td class="td-warranty">${b.warranty} months</td>
+            <td class="td-price">₹${b.dealer.toLocaleString()}</td>
+            <td class="td-price">₹${b.customer.toLocaleString()}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+  }
+}
+
+function toggleView(v) {
+  currentView = v;
+  document.getElementById('viewGrid').classList.toggle('active', v === 'grid');
+  document.getElementById('viewList').classList.toggle('active', v === 'list');
+  const q = document.getElementById('searchInput').value.trim();
+  const warrantyMin = document.getElementById('warrantyFilter').value;
+  const sortBy = document.getElementById('sortFilter').value;
+  if (q || warrantyMin || sortBy) renderResults(q);
+}
+
+// ─── ADD MODEL ───────────────────────────────────────────
+function addModel() {
+  const name = document.getElementById('fName').value.trim();
+  const warranty = parseInt(document.getElementById('fWarranty').value);
+  const dealer = parseFloat(document.getElementById('fDealer').value);
+  const customer = parseFloat(document.getElementById('fCustomer').value);
+
+  if (!name) { toast('❌ Model name is required', true); return; }
+  if (!warranty || warranty < 1) { toast('❌ Invalid warranty', true); return; }
+  if (isNaN(dealer) || dealer < 0) { toast('❌ Invalid dealer price', true); return; }
+  if (isNaN(customer) || customer < 0) { toast('❌ Invalid customer price', true); return; }
+
+  const data = getData();
+  if (data.some(b => b.name.toLowerCase() === name.toLowerCase())) {
+    toast('❌ Model already exists', true); return;
+  }
+
+  data.push({ id: uid(), name, warranty, dealer, customer });
+  saveData(data);
+  clearForm();
+  refreshStats();
+  toast('✅ Battery model added successfully');
+  switchAdmin('manage');
+}
+
+function clearForm() {
+  ['fName','fWarranty','fDealer','fCustomer'].forEach(id => document.getElementById(id).value = '');
+}
+
+// ─── TABLE ───────────────────────────────────────────
+function renderTable(filter = '') {
+  const f = (filter || document.getElementById('tableSearch')?.value || '').toLowerCase();
+  let data = getData();
+  if (f) data = data.filter(b => b.name.toLowerCase().includes(f));
+
+  const tbody = document.getElementById('tableBody');
+  if (!data.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-table">NO MODELS FOUND</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = data.map(b => `
+    <tr>
+      <td data-label="Model" class="td-model">${b.name}</td>
+      <td data-label="Warranty" class="td-warranty">${b.warranty} months</td>
+      <td data-label="Dealer" class="td-price">₹${b.dealer.toLocaleString()}</td>
+      <td data-label="Customer" class="td-price">₹${b.customer.toLocaleString()}</td>
+      <td data-label="Actions">
+        <div class="td-actions">
+          <button class="btn btn-sm btn-secondary" onclick="openEdit('${b.id}')">✏️ EDIT</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteModel('${b.id}')">🗑 DEL</button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+// ─── EDIT ───────────────────────────────────────────
+function openEdit(id) {
+  const b = getData().find(x => x.id === id);
+  if (!b) return;
+  document.getElementById('editId').value = id;
+  document.getElementById('editName').value = b.name;
+  document.getElementById('editWarranty').value = b.warranty;
+  document.getElementById('editDealer').value = b.dealer;
+  document.getElementById('editCustomer').value = b.customer;
+  document.getElementById('editModal').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('editModal').classList.remove('open');
+}
+
+function saveEdit() {
+  const id = document.getElementById('editId').value;
+  const name = document.getElementById('editName').value.trim();
+  const warranty = parseInt(document.getElementById('editWarranty').value);
+  const dealer = parseFloat(document.getElementById('editDealer').value);
+  const customer = parseFloat(document.getElementById('editCustomer').value);
+
+  if (!name || !warranty || isNaN(dealer) || isNaN(customer)) {
+    toast('❌ All fields required', true); return;
+  }
+
+  const data = getData();
+  const idx = data.findIndex(x => x.id === id);
+  if (idx === -1) return;
+  data[idx] = { id, name, warranty, dealer, customer };
+  saveData(data);
+  closeModal();
+  renderTable();
+  refreshStats();
+  toast('✅ Model updated');
+}
+
+// ─── DELETE ───────────────────────────────────────────
+function deleteModel(id) {
+  const b = getData().find(x => x.id === id);
+  if (!confirm(`Delete "${b?.name}"?`)) return;
+  const data = getData().filter(x => x.id !== id);
+  saveData(data);
+  renderTable();
+  refreshStats();
+  toast('✅ Model deleted');
+}
+
+// ─── STATS ───────────────────────────────────────────
+function refreshStats() {
+  const data = getData();
+  const n = data.length;
+  const avgW = n ? Math.round(data.reduce((s,b) => s+b.warranty, 0) / n) : 0;
+  const avgP = n ? Math.round(data.reduce((s,b) => s+b.customer, 0) / n) : 0;
+  const avgD = n ? Math.round(data.reduce((s,b) => s+b.dealer, 0) / n) : 0;
+
+  ['statTotal','dashTotal'].forEach(id => { const el = document.getElementById(id); if(el) el.textContent = n; });
+  ['statAvgWarranty'].forEach(id => { const el = document.getElementById(id); if(el) el.textContent = avgW+'m'; });
+  ['statAvgPrice'].forEach(id => { const el = document.getElementById(id); if(el) el.textContent = '₹'+avgP.toLocaleString(); });
+
+  const elAvgW = document.getElementById('dashAvgWarranty');
+  if (elAvgW) elAvgW.innerHTML = avgW + '<span style="font-size:1rem">m</span>';
+  const elAvgD = document.getElementById('dashAvgDealer');
+  if (elAvgD) elAvgD.textContent = '₹' + avgD.toLocaleString();
+  const elAvgC = document.getElementById('dashAvgCustomer');
+  if (elAvgC) elAvgC.textContent = '₹' + avgP.toLocaleString();
+}
+
+function renderDashboard() {
+  refreshStats();
+  const data = getData().slice().reverse().slice(0, 5);
+  const el = document.getElementById('dashRecent');
+  if (!data.length) { el.innerHTML = '<p style="color:var(--text3);font-family:var(--font-mono);font-size:0.75rem">No models yet</p>'; return; }
+  el.innerHTML = `
+    <table class="data-table">
+      <thead><tr><th>Model</th><th>Warranty</th><th>Dealer</th><th>Customer</th></tr></thead>
+      <tbody>${data.map(b => `
+        <tr>
+          <td class="td-model">${b.name}</td>
+          <td class="td-warranty">${b.warranty}mo</td>
+          <td class="td-price">₹${b.dealer.toLocaleString()}</td>
+          <td class="td-price">₹${b.customer.toLocaleString()}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+// ─── EXPORT ───────────────────────────────────────────
+function exportCSV() {
+  const data = getData();
+  if (!data.length) { toast('❌ No data to export', true); return; }
+  const rows = [
+    ['Model Name','Warranty (months)','Dealer Price (₹)','Customer Price (₹)'],
+    ...data.map(b => [b.name, b.warranty, b.dealer, b.customer])
+  ];
+  const csv = rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'voltbase_batteries.csv';
+  a.click();
+  toast('✅ Exported to CSV');
+}
+
+// ─── TOAST ───────────────────────────────────────────
+function toast(msg, error=false) {
+  const container = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  t.className = 'toast' + (error ? ' error' : '');
+  t.textContent = msg;
+  container.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// ─── INIT ───────────────────────────────────────────
+seedData();
+refreshStats();
+</script>
+</body>
+</html>
