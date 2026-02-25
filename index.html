@@ -1161,7 +1161,6 @@
 <!-- ─── TOAST ─── -->
 <div class="toast-container" id="toastContainer"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-
 <script>
 // ─── STATE ───────────────────────────────────────────
 const ADMIN_USER = 'admin';
@@ -1171,6 +1170,33 @@ let isAdmin = false;
 let currentView = 'grid';
 
 // Load data from localStorage
+// function getData() {
+//   return JSON.parse(localStorage.getItem('voltbase_batteries') || '[]');
+// }
+
+// function saveData(data) {
+//   localStorage.setItem('voltbase_batteries', JSON.stringify(data));
+// }
+// // Seed sample data if empty
+// function seedData() {
+//   if (getData().length === 0) {
+//     const samples = [
+//       { id: uid(), name: 'PowerMax 100Ah AGM', warranty: 36, dealer: 8200, customer: 9500 },
+//       { id: uid(), name: 'VoltKing 150Ah Gel', warranty: 48, dealer: 12500, customer: 15000 },
+//       { id: uid(), name: 'SunPower 200Ah Li', warranty: 60, dealer: 24000, customer: 28500 },
+//       { id: uid(), name: 'DeepCycle 120Ah Flooded', warranty: 18, dealer: 7500, customer: 8800 },
+//     ];
+//     saveData(samples);
+//   }
+// }
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+// new changes
+
+// 🔹 1. Utility Functions (TOP of file)
+
 function getData() {
   return JSON.parse(localStorage.getItem('voltbase_batteries') || '[]');
 }
@@ -1178,58 +1204,69 @@ function getData() {
 function saveData(data) {
   localStorage.setItem('voltbase_batteries', JSON.stringify(data));
 }
-// Seed sample data if empty
-function seedData() {
-  if (getData().length === 0) {
-    const samples = [
-      { id: uid(), name: 'PowerMax 100Ah AGM', warranty: 36, dealer: 8200, customer: 9500 },
-      { id: uid(), name: 'VoltKing 150Ah Gel', warranty: 48, dealer: 12500, customer: 15000 },
-      { id: uid(), name: 'SunPower 200Ah Li', warranty: 60, dealer: 24000, customer: 28500 },
-      { id: uid(), name: 'DeepCycle 120Ah Flooded', warranty: 18, dealer: 7500, customer: 8800 },
-    ];
-    saveData(samples);
-  }
-}
 
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2);
 }
-// new chnages
-function importExcel() {
-  const fileInput = document.getElementById('excelFile');
-  const file = fileInput.files[0];
 
-  if (!file) {
-    alert("Please select an Excel file.");
-    return;
-  }
+// 🔹 2. Load Excel Function
 
-  const reader = new FileReader();
+async function loadExcel() {
+  try {
+    const response = await fetch('pricelist.xlsx');
+    const arrayBuffer = await response.arrayBuffer();
 
-  reader.onload = function (e) {
-    const data = new Uint8Array(e.target.result);
-    const workbook = XLSX.read(data, { type: 'array' });
-
-    const sheetName = workbook.SheetNames[0];
-    const sheet = workbook.Sheets[sheetName];
-
+    const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
     const excelData = XLSX.utils.sheet_to_json(sheet);
 
     const formattedData = excelData.map(item => ({
       id: uid(),
-      name: item.model,
-      warranty: Number(item.warranty),
-      dealer: Number(item.dealer),
-      customer: Number(item.customer)
+      name: item.Model || item.model,
+      warranty: parseInt(item.Warranty || item.warranty),
+      dealer: Number(item.Dealer || item.dealer),
+      customer: Number(item.Customer || item.customer)
     }));
 
+    // ✅ Save into localStorage
     saveData(formattedData);
 
-    alert("Excel imported successfully!");
-    console.log(formattedData);
-  };
+    // ✅ Now use your existing system
+    renderTable();
+    refreshStats();
 
-  reader.readAsArrayBuffer(file);
+    console.log("Excel loaded successfully");
+
+  } catch (error) {
+    console.error("Error loading Excel:", error);
+  }
+}
+
+window.onload = loadExcel;
+
+function renderTable() {
+
+  const data = getData();   // ✅ get from localStorage
+
+  const tableBody = document.getElementById("tableBody");
+  tableBody.innerHTML = "";
+
+  if (!data.length) {
+    tableBody.innerHTML =
+      `<tr><td colspan="4">NO MODELS FOUND</td></tr>`;
+    return;
+  }
+
+  data.forEach(item => {
+    tableBody.innerHTML += `
+      <tr>
+        <td>${item.name}</td>
+        <td>${item.warranty} mo</td>
+        <td>₹${item.dealer.toLocaleString()}</td>
+        <td>₹${item.customer.toLocaleString()}</td>
+      </tr>
+    `;
+  });
 }
 
 
@@ -1333,6 +1370,14 @@ function closeAutocomplete() {
 document.addEventListener('click', e => {
   if (!e.target.closest('.search-wrap')) closeAutocomplete();
 });
+
+function getData() {
+  return JSON.parse(localStorage.getItem('voltbase_batteries') || '[]');
+}
+
+function saveData(data) {
+  localStorage.setItem('voltbase_batteries', JSON.stringify(data));
+}
 
 function renderResults(q) {
   let data = getData();
@@ -1445,12 +1490,14 @@ function clearForm() {
 }
 
 // ─── TABLE ───────────────────────────────────────────
-function renderTable(filter = '') {
+function renderTable(data, filter = '') {
+
   const f = (filter || document.getElementById('tableSearch')?.value || '').toLowerCase();
-  let data = getData();
+
   if (f) data = data.filter(b => b.name.toLowerCase().includes(f));
 
   const tbody = document.getElementById('tableBody');
+
   if (!data.length) {
     tbody.innerHTML = `<tr><td colspan="5" class="empty-table">NO MODELS FOUND</td></tr>`;
     return;
@@ -1458,16 +1505,10 @@ function renderTable(filter = '') {
 
   tbody.innerHTML = data.map(b => `
     <tr>
-      <td data-label="Model" class="td-model">${b.name}</td>
-      <td data-label="Warranty" class="td-warranty">${b.warranty} months</td>
-      <td data-label="Dealer" class="td-price">₹${b.dealer.toLocaleString()}</td>
-      <td data-label="Customer" class="td-price">₹${b.customer.toLocaleString()}</td>
-      <td data-label="Actions">
-        <div class="td-actions">
-          <button class="btn btn-sm btn-secondary" onclick="openEdit('${b.id}')">✏️ EDIT</button>
-          <button class="btn btn-sm btn-danger" onclick="deleteModel('${b.id}')">🗑 DEL</button>
-        </div>
-      </td>
+      <td>${b.name}</td>
+      <td>${b.warranty} months</td>
+      <td>₹${b.dealer.toLocaleString()}</td>
+      <td>₹${b.customer.toLocaleString()}</td>
     </tr>`).join('');
 }
 
@@ -1587,7 +1628,6 @@ function toast(msg, error=false) {
 }
 
 // ─── INIT ───────────────────────────────────────────
-seedData();
 refreshStats();
 </script>
 </body>
